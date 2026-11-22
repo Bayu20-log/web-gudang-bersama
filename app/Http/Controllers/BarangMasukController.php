@@ -147,19 +147,6 @@ class BarangMasukController extends Controller
         }
     }
 
-    /** Pesan validasi (Bahasa Indonesia) untuk form barang masuk. */
-    private function pesanValidasi(): array
-    {
-        return [
-            'jumlah.required'       => 'Jumlah wajib diisi.',
-            'jumlah.integer'        => 'Jumlah harus berupa bilangan bulat.',
-            'jumlah.min'            => 'Jumlah tidak boleh kurang dari 1.',
-            'harga_satuan.required' => 'Harga beli wajib diisi.',
-            'harga_satuan.numeric'  => 'Harga beli harus berupa angka.',
-            'harga_satuan.min'      => 'Harga beli tidak boleh minus.',
-        ];
-    }
-
     public function edit($id)
     {
         return view('barangmasuk.edit', [
@@ -288,11 +275,11 @@ class BarangMasukController extends Controller
             'kode_barang.required'             => 'Pilih barang terlebih dahulu.',
             'kode_barang.exists'               => 'Barang tidak ditemukan.',
             'jumlah.required'                  => 'Jumlah wajib diisi.',
-            'jumlah.integer'                   => 'Jumlah harus berupa angka bulat.',
-            'jumlah.min'                       => 'Jumlah minimal 1.',
-            'harga_satuan.required'            => 'Harga satuan wajib diisi.',
-            'harga_satuan.numeric'             => 'Harga satuan harus berupa angka.',
-            'harga_satuan.min'                 => 'Harga satuan tidak boleh kurang dari 0.',
+            'jumlah.integer'                   => 'Jumlah harus berupa bilangan bulat.',
+            'jumlah.min'                       => 'Jumlah tidak boleh kurang dari 1.',
+            'harga_satuan.required'            => 'Harga beli wajib diisi.',
+            'harga_satuan.numeric'             => 'Harga beli harus berupa angka.',
+            'harga_satuan.min'                 => 'Harga beli tidak boleh minus.',
             'tanggal_masuk.required'           => 'Tanggal masuk wajib diisi.',
             'tanggal_masuk.date'               => 'Format tanggal masuk tidak valid.',
             'tanggal_kadaluarsa.required'      => 'Tanggal kadaluarsa wajib diisi.',
