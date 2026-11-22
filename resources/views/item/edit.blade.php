@@ -160,9 +160,9 @@
                     ->where('item_id', $item->kode_barang)
                     ->first();
                 $currentAdc = $thresholdConfig->adc ?? 0;
+                $currentDmax = $thresholdConfig->d_max ?? 0;
                 $currentLead = old('lead_time_days', $thresholdConfig->lead_time_days ?? 3);
-                $currentSafety = old('safety_stock_days', $thresholdConfig->safety_stock_days ?? 1);
-                $currentResponse = old('response_time_days', $thresholdConfig->response_time_days ?? 1);
+                $currentLeadMax = old('lead_time_max_days', $thresholdConfig->lead_time_max_days ?? $currentLead);
 
                 // Stok aktual saat ini (barang masuk - barang keluar), dihitung
                 // dengan cara yang sama persis seperti AdaptiveThresholdService::getCurrentStock().
@@ -431,7 +431,7 @@
                 }
 
                 .tc-formula-calc {
-                    font-family: 'Courier New', monospace;
+                    font-family: 'Inter', sans-serif;
                     font-size: 0.92rem;
                     color: #f97316;
                     font-weight: 700;
@@ -504,7 +504,7 @@
                     <div class="tc-stat-card">
                         <div class="tc-stat-icon" style="--tc-accent:#0dcaf0; --tc-soft:#e0f7fa;"><i class="fa-solid fa-chart-line"></i></div>
                         <div>
-                            <div class="tc-stat-value" id="tc-adc-value">{{ number_format($currentAdc, 2) }}</div>
+                            <div class="tc-stat-value" id="tc-adc-value">{{ number_format($currentAdc, 2, ',', '.') }}</div>
                             <div class="tc-stat-label">Rata-rata Keluar per Hari</div>
                         </div>
                     </div>
@@ -553,17 +553,31 @@
                     <div class="tc-section-title">📐 Cara Sistem Menghitung Angka Ini</div>
 
                     <div class="tc-formula-item">
-                        <div class="tc-formula-name">Batas Minimum Rendah = (Rata-rata Keluar per Hari × Lead Time) + (Rata-rata Keluar per Hari × Safety Stock)</div>
+                        <div class="tc-formula-name">Data pemakaian (dari 10 hari terakhir yang ada barang keluarnya)</div>
+                        <div class="tc-formula-calc">
+                            Rata-rata per hari (D̄) = {{ number_format($currentAdc, 2, ',', '.') }}
+                            &nbsp;·&nbsp; Pemakaian terbanyak sehari (D maks) = {{ number_format($currentDmax, 2, ',', '.') }}
+                        </div>
+                    </div>
+
+                    <div class="tc-formula-item">
+                        <div class="tc-formula-name">Safety Stock = (D maks × Lead Time Paling Lama) − (D̄ × Lead Time Biasanya)</div>
+                        <div class="tc-formula-calc" id="tc-formula-ss">Isi form di bawah untuk lihat perhitungannya</div>
+                    </div>
+
+                    <div class="tc-formula-item">
+                        <div class="tc-formula-name">Batas Minimum Rendah = (D̄ × Lead Time Biasanya) + Safety Stock</div>
                         <div class="tc-formula-calc" id="tc-formula-low">Isi form di bawah untuk lihat perhitungannya</div>
                     </div>
 
                     <div class="tc-formula-item">
-                        <div class="tc-formula-name">Batas Minimum Kritis = Rata-rata Keluar per Hari × Waktu Respons</div>
+                        <div class="tc-formula-name">Batas Minimum Kritis = Safety Stock</div>
                         <div class="tc-formula-calc" id="tc-formula-critical">Isi form di bawah untuk lihat perhitungannya</div>
                     </div>
 
                     <div class="tc-citation">
-                        *Rata-rata Keluar per Hari (ADC/Average Daily Consumption) = rata-rata barang keluar per hari. Formula Batas Minimum Rendah mengadaptasi konsep Reorder Point (ROP) dari Afrizal et al. (2025).
+                        *Safety stock adalah stok cadangan untuk kondisi terburuk: pemakaian seramai hari paling ramai dan supplier datang paling telat.
+                        Rumus safety stock dan titik pesan ulang dari Setiawan (2024); konsep reorder point dari Afrizal et al. (2025).
                     </div>
                 </div>
 
@@ -573,24 +587,20 @@
                     <input type="hidden" name="from" value="{{ request('from') }}">
 
                     <div class="tc-form-group">
-                        <label for="tc_lead_time_days" class="tc-label">Lead Time (hari)</label>
+                        <label for="tc_lead_time_days" class="tc-label">Lead Time Biasanya (hari)</label>
                         <input type="number" id="tc_lead_time_days" name="lead_time_days" class="tc-input" min="1"
                                value="{{ $currentLead }}" required>
-                        <span class="tc-help">Berapa hari dari pesan barang sampai barangnya tiba di gudang.</span>
+                        <span class="tc-help">Biasanya berapa hari dari pesan barang sampai barangnya tiba di gudang.</span>
                     </div>
 
                     <div class="tc-form-group">
-                        <label for="tc_safety_stock_days" class="tc-label">Safety Stock / Hari Buffer (hari)</label>
-                        <input type="number" id="tc_safety_stock_days" name="safety_stock_days" class="tc-input" min="0"
-                               value="{{ $currentSafety }}" required>
-                        <span class="tc-help">Stok cadangan jaga-jaga kalau pengiriman telat atau pesanan lagi ramai.</span>
-                    </div>
-
-                    <div class="tc-form-group">
-                        <label for="tc_response_time_days" class="tc-label">Waktu Respons (hari)</label>
-                        <input type="number" id="tc_response_time_days" name="response_time_days" class="tc-input" min="1"
-                               value="{{ $currentResponse }}" required>
-                        <span class="tc-help">Berapa hari kamu butuh buat bertindak begitu stok jadi Kritis.</span>
+                        <label for="tc_lead_time_max_days" class="tc-label">Lead Time Paling Lama (hari)</label>
+                        <input type="number" id="tc_lead_time_max_days" name="lead_time_max_days" class="tc-input" min="1"
+                               value="{{ $currentLeadMax }}" required>
+                        <span class="tc-help">Paling lama pernah berapa hari barang baru datang (misalnya saat supplier telat). Tidak boleh lebih kecil dari lead time biasanya.</span>
+                        <div class="tc-help" id="tc-leadmax-warning" style="display:none; color:#dc3545; font-weight:600;">
+                            ⚠️ Lead time paling lama tidak boleh lebih kecil dari lead time biasanya.
+                        </div>
                         <div class="tc-preview-note" id="tc-preview-note" style="display:none;">
                             ✨ Pratinjau — nilai belum disimpan
                         </div>
@@ -602,14 +612,16 @@
 
             <script>
                 (function () {
-                    const adc = {{ (float) $currentAdc }};
+                    const adc = {{ (float) $currentAdc }};          // D̄
+                    const dMax = {{ (float) $currentDmax }};        // D maks
                     const currentStock = {{ (float) $currentStock }};
                     const leadInput = document.getElementById('tc_lead_time_days');
-                    const safetyInput = document.getElementById('tc_safety_stock_days');
-                    const responseInput = document.getElementById('tc_response_time_days');
+                    const leadMaxInput = document.getElementById('tc_lead_time_max_days');
+                    const leadMaxWarning = document.getElementById('tc-leadmax-warning');
                     const lowValueEl = document.getElementById('tc-low-value');
                     const criticalValueEl = document.getElementById('tc-critical-value');
                     const previewNote = document.getElementById('tc-preview-note');
+                    const formulaSsEl = document.getElementById('tc-formula-ss');
                     const formulaLowEl = document.getElementById('tc-formula-low');
                     const formulaCriticalEl = document.getElementById('tc-formula-critical');
                     const zoneKritis = document.getElementById('tc-zone-kritis');
@@ -618,24 +630,37 @@
                     const marker = document.getElementById('tc-gauge-marker');
                     const markerLabel = document.getElementById('tc-gauge-marker-label');
 
+                    // Format angka gaya Indonesia: 2 desimal, koma sebagai pemisah desimal
+                    function fmt(n) {
+                        return n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    }
+
                     function updateAll() {
                         const lead = parseFloat(leadInput.value) || 0;
-                        const safety = parseFloat(safetyInput.value) || 0;
-                        const response = parseFloat(responseInput.value) || 0;
+                        const leadMaxInputVal = parseFloat(leadMaxInput.value) || 0;
 
-                        const lowThreshold = (adc * lead) + (adc * safety);
-                        const criticalThreshold = adc * response;
+                        // L maks tidak boleh lebih kecil dari L rata-rata (sama seperti di server)
+                        leadMaxWarning.style.display = (leadMaxInputVal < lead) ? 'block' : 'none';
+                        const leadMax = Math.max(lead, leadMaxInputVal);
+
+                        const kebutuhanNormal = adc * lead;          // D̄ × L̄
+                        const kebutuhanTerburuk = dMax * leadMax;    // D maks × L maks
+                        const safetyStock = Math.max(0, kebutuhanTerburuk - kebutuhanNormal);
+                        const lowThreshold = kebutuhanNormal + safetyStock;
+                        const criticalThreshold = safetyStock;
 
                         // Kartu statistik
-                        lowValueEl.textContent = lowThreshold.toFixed(2);
-                        criticalValueEl.textContent = criticalThreshold.toFixed(2);
+                        lowValueEl.textContent = fmt(lowThreshold);
+                        criticalValueEl.textContent = fmt(criticalThreshold);
                         previewNote.style.display = 'block';
 
                         // Rincian rumus
+                        formulaSsEl.textContent =
+                            '(' + fmt(dMax) + ' × ' + leadMax + ') − (' + fmt(adc) + ' × ' + lead + ') = '
+                            + fmt(kebutuhanTerburuk) + ' − ' + fmt(kebutuhanNormal) + ' = ' + fmt(safetyStock);
                         formulaLowEl.textContent =
-                            '(' + adc.toFixed(2) + ' × ' + lead + ') + (' + adc.toFixed(2) + ' × ' + safety + ') = ' + lowThreshold.toFixed(2);
-                        formulaCriticalEl.textContent =
-                            adc.toFixed(2) + ' × ' + response + ' = ' + criticalThreshold.toFixed(2);
+                            '(' + fmt(adc) + ' × ' + lead + ') + ' + fmt(safetyStock) + ' = ' + fmt(lowThreshold);
+                        formulaCriticalEl.textContent = fmt(criticalThreshold);
 
                         // Gauge posisi stok -- skala mengikuti nilai terbesar biar proporsional
                         const maxScale = Math.max(currentStock, lowThreshold * 1.3, 1);
@@ -646,7 +671,7 @@
                         zoneRendah.style.width = Math.max(lowPct - criticalPct, 0) + '%';
                         zoneAman.style.width = Math.max(100 - lowPct, 0) + '%';
 
-                        const stockPct = Math.min((currentStock / maxScale) * 100, 100);
+                        const stockPct = Math.min((Math.max(currentStock, 0) / maxScale) * 100, 100);
                         marker.style.left = 'calc(' + stockPct + '% - 1px)';
 
                         markerLabel.textContent = 'Stok kamu: ' + currentStock;
@@ -660,7 +685,7 @@
                         }
                     }
 
-                    [leadInput, safetyInput, responseInput].forEach(function (el) {
+                    [leadInput, leadMaxInput].forEach(function (el) {
                         el.addEventListener('input', updateAll);
                     });
 

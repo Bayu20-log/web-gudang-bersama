@@ -184,9 +184,7 @@ class AdaptiveThresholdService
             'low_threshold'      => $threshold->low_threshold ?? 0,
             'critical_threshold' => $threshold->critical_threshold ?? 0,
 
-            // SEMENTARA: masih dibaca tampilan lama, dihapus di langkah berikutnya
-            'safety_stock_days'  => $threshold->safety_stock_days ?? 1,
-            'response_time_days' => $threshold->response_time_days ?? 1,
+
         ];
     }
 
