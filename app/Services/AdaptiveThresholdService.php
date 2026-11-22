@@ -90,60 +90,69 @@ class AdaptiveThresholdService
         return $this->getDemandStats($kodeBarang)['d_avg'];
     }
 
-    /**
-     * Menghitung Threshold Rendah & Threshold Kritis untuk satu item,
-     * lalu menyimpan hasilnya (termasuk ADC) ke tabel stock_thresholds.
+        /**
+     * Menghitung Safety Stock, Batas Rendah (ROP), dan Batas Kritis untuk satu barang,
+     * lalu menyimpan hasilnya ke tabel stock_thresholds.
      *
-     * Threshold Rendah (ROP) = (ADC x Lead Time) + Safety Stock
-     * Safety Stock           = ADC x Hari Buffer (safety_stock_days)
-     * Threshold Kritis       = ADC x Waktu Respons (response_time_days)
+     * Safety Stock (SS)  = (D maks × L maks) − (D̄ × L̄)   [Setiawan, 2024]
+     * Batas Rendah (ROP) = (D̄ × L̄) + SS                  [Setiawan, 2024; Afrizal et al., 2025]
+     * Batas Kritis       = SS   (adaptasi konsep dua batas, Afrizal et al., 2025)
+     *
+     * D̄ dan D maks dihitung dari 10 hari pemakaian terakhir (getDemandStats()).
+     * L̄ (lead_time_days) dan L maks (lead_time_max_days) diisi pengguna per barang.
      *
      * @param  string  $kodeBarang
-     * @return array{adc: float, low_threshold: float, critical_threshold: float}
+     * @return array{adc: float, d_max: float, safety_stock: float, low_threshold: float, critical_threshold: float}
      */
     public function calculateAndSaveThreshold(string $kodeBarang): array
     {
-        // Ambil konfigurasi yang sudah ada untuk item ini, kalau belum ada
-        // pakai default sesuai rancangan (lead time 3 hari, buffer 1 hari,
-        // waktu respons 1 hari).
         $existing = DB::table('stock_thresholds')
             ->where('item_id', $kodeBarang)
             ->first();
 
-        $leadTimeDays     = $existing->lead_time_days ?? 3;
-        $safetyStockDays  = $existing->safety_stock_days ?? 1;
-        $responseTimeDays = $existing->response_time_days ?? 1;
+        // Lead time diisi pengguna; default 3 hari.
+        // L maks tidak boleh lebih kecil dari L rata-rata.
+        $leadTimeDays    = (int) ($existing->lead_time_days ?? 3);
+        $leadTimeMaxDays = max($leadTimeDays, (int) ($existing->lead_time_max_days ?? $leadTimeDays));
 
-        $adc = $this->calculateADC($kodeBarang);
+        $stats = $this->getDemandStats($kodeBarang);
+        $dAvg  = $stats['d_avg'];   // D̄
+        $dMax  = $stats['d_max'];   // D maks
 
-        $safetyStock     = $adc * $safetyStockDays;
-        $lowThreshold    = ($adc * $leadTimeDays) + $safetyStock;
-        $criticalThreshold = $adc * $responseTimeDays;
+        $kebutuhanNormal   = $dAvg * $leadTimeDays;      // D̄ × L̄
+        $kebutuhanTerburuk = $dMax * $leadTimeMaxDays;   // D maks × L maks
+
+        // Pengaman: safety stock tidak pernah negatif
+        $safetyStock       = max(0, $kebutuhanTerburuk - $kebutuhanNormal);
+        $lowThreshold      = $kebutuhanNormal + $safetyStock;
+        $criticalThreshold = $safetyStock;
 
         DB::table('stock_thresholds')->updateOrInsert(
             ['item_id' => $kodeBarang],
             [
-                'adc'                => $adc,
-                'low_threshold'      => round($lowThreshold, 2),
+                'adc'                => $dAvg,
+                'd_max'              => $dMax,
                 'lead_time_days'     => $leadTimeDays,
-                'response_time_days' => $responseTimeDays,
-                'safety_stock_days'  => $safetyStockDays,
+                'lead_time_max_days' => $leadTimeMaxDays,
+                'safety_stock'       => round($safetyStock, 2),
+                'low_threshold'      => round($lowThreshold, 2),
                 'critical_threshold' => round($criticalThreshold, 2),
                 'calculated_at'      => now(),
             ]
         );
 
         return [
-            'adc'                => $adc,
+            'adc'                => $dAvg,
+            'd_max'              => $dMax,
+            'safety_stock'       => round($safetyStock, 2),
             'low_threshold'      => round($lowThreshold, 2),
             'critical_threshold' => round($criticalThreshold, 2),
         ];
     }
 
     /**
-     * Mengembalikan rincian perhitungan ADC dan Threshold untuk satu item,
-     * dipakai untuk menampilkan penjelasan "data apa -> diproses bagaimana
-     * -> menghasilkan threshold berapa" di halaman monitoring (live demo).
+     * Mengembalikan rincian perhitungan untuk satu barang, dipakai di
+     * "Lihat Perhitungan" pada halaman monitoring.
      *
      * Method ini READ-ONLY (tidak mengubah/menyimpan data apa pun), jadi
      * aman dipanggil berulang kali termasuk setiap kali halaman dibuka.
@@ -153,30 +162,31 @@ class AdaptiveThresholdService
      */
     public function getThresholdBreakdown(string $kodeBarang): array
     {
-    
-        $stats = $this->getDemandStats($kodeBarang);
-
+        $stats     = $this->getDemandStats($kodeBarang);
         $threshold = DB::table('stock_thresholds')->where('item_id', $kodeBarang)->first();
 
-        $adc               = $threshold->adc ?? 0;
-        $safetyStockDays   = $threshold->safety_stock_days ?? 1;
-        $leadTimeDays      = $threshold->lead_time_days ?? 3;
-        $responseTimeDays  = $threshold->response_time_days ?? 1;
+        $leadTimeDays = $threshold->lead_time_days ?? 3;
 
         return [
+            // Data pemakaian (10 hari pemakaian terakhir)
             'total_outflow'      => $stats['total_outflow'],
             'valid_days'         => $stats['rentang_hari'],
             'jumlah_rekap'       => $stats['jumlah_rekap'],
             'tanggal_awal'       => $stats['tanggal_awal'],
             'tanggal_akhir'      => $stats['tanggal_akhir'],
-            'd_max'              => $stats['d_max'],
-            'adc'                => $adc,
+
+            // Hasil perhitungan yang tersimpan
+            'adc'                => $threshold->adc ?? 0,
+            'd_max'              => $threshold->d_max ?? 0,
             'lead_time_days'     => $leadTimeDays,
-            'safety_stock_days'  => $safetyStockDays,
-            'response_time_days' => $responseTimeDays,
-            'safety_stock'       => round($adc * $safetyStockDays, 2),
+            'lead_time_max_days' => $threshold->lead_time_max_days ?? $leadTimeDays,
+            'safety_stock'       => $threshold->safety_stock ?? 0,
             'low_threshold'      => $threshold->low_threshold ?? 0,
             'critical_threshold' => $threshold->critical_threshold ?? 0,
+
+            // SEMENTARA: masih dibaca tampilan lama, dihapus di langkah berikutnya
+            'safety_stock_days'  => $threshold->safety_stock_days ?? 1,
+            'response_time_days' => $threshold->response_time_days ?? 1,
         ];
     }
 

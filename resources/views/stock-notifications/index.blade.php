@@ -198,9 +198,18 @@
     .sn-breakdown-step:last-child { margin-bottom: 0; }
 
     .sn-breakdown-title { font-weight: 700; color: #0f172a; margin-bottom: 0.35rem; }
+    .sn-breakdown-desc { color: #64748b; margin-bottom: 0.3rem; line-height: 1.5; }
+    .sn-breakdown-conclusion {
+        margin-top: 1rem;
+        background: #f1f5f9;
+        border-radius: 10px;
+        padding: 0.6rem 0.9rem;
+        color: #0f172a;
+    }
+    .sn-breakdown-source { margin-top: 0.6rem; font-size: 0.75rem; color: #94a3b8; }
 
     .sn-formula-calc {
-        font-family: 'Courier New', monospace;
+        font-family: 'Inter', sans-serif;
         font-size: 0.86rem;
         color: #f97316;
         font-weight: 700;
@@ -347,36 +356,121 @@
             </div>
 
             <div class="collapse" id="detail-{{ $item->kode_barang }}">
-                @php $b = $item->breakdown; @endphp
+                @php
+                    $b = $item->breakdown;
+                    // Format angka gaya Indonesia: 2 desimal, koma sebagai pemisah desimal
+                    $f = fn ($v) => number_format((float) $v, 2, ',', '.');
+                    $kebutuhanNormal   = (float) $b['adc'] * (float) $b['lead_time_days'];
+                    $kebutuhanTerburuk = (float) $b['d_max'] * (float) $b['lead_time_max_days'];
+                @endphp
                 <div class="sn-breakdown">
-                    <div class="sn-breakdown-step">
-                        <div class="sn-breakdown-title">1. Menghitung Rata-rata Keluar per Hari</div>
-                         <div>Data yang dipakai: <strong>{{ $b['jumlah_rekap'] }} hari pemakaian terakhir</strong> (maks. 10)@if($b['tanggal_awal']), {{ \Carbon\Carbon::parse($b['tanggal_awal'])->format('d/m/Y') }} – {{ \Carbon\Carbon::parse($b['tanggal_akhir'])->format('d/m/Y') }}@endif</div>
-                        <div>Total barang keluar: <strong>{{ $b['total_outflow'] }} unit</strong>, dibagi rentang <strong>{{ $b['valid_days'] }} hari</strong></div>
-                        <div>Pemakaian harian terbesar (D maks): <strong>{{ $b['d_max'] }} unit</strong></div>
-                        <div class="sn-formula-calc">
-                            Rata-rata Keluar per Hari = {{ $b['total_outflow'] }} ÷ {{ $b['valid_days'] }} = {{ $b['adc'] }} unit/hari
-                        </div>
-                    </div>
-
-                    <div class="sn-breakdown-step">
-                        <div class="sn-breakdown-title">2. Menghitung Batas Minimum Rendah</div>
-                        <div>Safety Stock = Rata-rata Keluar per Hari × Hari Buffer = {{ $b['adc'] }} × {{ $b['safety_stock_days'] }} = <strong>{{ $b['safety_stock'] }}</strong></div>
-                        <div class="sn-formula-calc">
-                            Batas Minimum Rendah = ({{ $b['adc'] }} × {{ $b['lead_time_days'] }}) + {{ $b['safety_stock'] }} = {{ $b['low_threshold'] }}
-                        </div>
-                    </div>
-
-                    <div class="sn-breakdown-step">
-                        <div class="sn-breakdown-title">3. Menghitung Batas Minimum Kritis</div>
-                        <div class="sn-formula-calc">
-                            Batas Minimum Kritis = {{ $b['adc'] }} × {{ $b['response_time_days'] }} = {{ $b['critical_threshold'] }}
-                        </div>
-                    </div>
-
                     @if ((float) $b['adc'] === 0.0)
                         <div class="sn-adc-zero-note">
-                                                            Rata-rata Keluar per Hari masih 0 karena barang ini belum pernah ada transaksi keluar. Sistem otomatis menganggap status minimal <strong>Rendah</strong> supaya tetap dipantau.
+                            Barang ini belum pernah ada transaksi keluar, sehingga batas minimum belum bisa dihitung.
+                            Sistem otomatis menganggap status minimal <strong>Rendah</strong> supaya tetap dipantau.
+                        </div>
+                    @else
+                        {{-- 1. Rata-rata pemakaian per hari --}}
+                        <div class="sn-breakdown-step">
+                            <div class="sn-breakdown-title">1. Rata-rata pemakaian per hari (D̄)</div>
+                            <div class="sn-breakdown-desc">
+                                Sistem melihat <strong>10 hari terakhir yang ada barang keluarnya</strong> (bukan 10 hari kalender).
+                                Total barang keluar dibagi jumlah hari dari tanggal pertama sampai tanggal terakhir;
+                                hari tanpa pemakaian di antaranya tetap ikut dihitung.
+                            </div>
+                                                        @php $hariKosong = (int) $b['valid_days'] - (int) $b['jumlah_rekap']; @endphp
+                            <div>
+                                Data: <strong>{{ $b['jumlah_rekap'] }} hari ada pemakaian</strong>,
+                                tersebar dalam <strong>{{ $b['valid_days'] }} hari</strong>
+                                ({{ \Carbon\Carbon::parse($b['tanggal_awal'])->format('d/m/Y') }} – {{ \Carbon\Carbon::parse($b['tanggal_akhir'])->format('d/m/Y') }}).
+                                @if ($hariKosong > 0)
+                                    Artinya ada {{ $hariKosong }} hari tanpa pemakaian di antaranya.
+                                @endif
+                            </div>
+                            <div>Total barang keluar selama itu: <strong>{{ number_format((float) $b['total_outflow'], 0, ',', '.') }}</strong></div>
+                            <div class="sn-formula-calc">
+                                D̄ = {{ number_format((float) $b['total_outflow'], 0, ',', '.') }} ÷ {{ $b['valid_days'] }} hari = {{ $f($b['adc']) }} per hari
+                            </div>
+                        </div>
+
+                        {{-- 2. Pemakaian terbanyak dalam sehari --}}
+                        <div class="sn-breakdown-step">
+                            <div class="sn-breakdown-title">2. Pemakaian terbanyak dalam sehari (D maks)</div>
+                            <div class="sn-breakdown-desc">
+                                Hari paling ramai di antara {{ $b['jumlah_rekap'] }} hari pemakaian tadi.
+                                Dipakai untuk berjaga-jaga kalau pemakaian tiba-tiba seramai hari itu.
+                            </div>
+                            <div class="sn-formula-calc">D maks = {{ $f($b['d_max']) }}</div>
+                        </div>
+
+                        {{-- 3. Lead time --}}
+                        <div class="sn-breakdown-step">
+                            <div class="sn-breakdown-title">3. Waktu tunggu barang dari supplier (lead time)</div>
+                            <div class="sn-breakdown-desc">
+                                Diisi sendiri lewat <em>Edit Threshold</em>: berapa hari barang biasanya datang setelah dipesan (L̄),
+                                dan paling lama pernah berapa hari (L maks).
+                            </div>
+                            <div class="sn-formula-calc">
+                                L̄ = {{ $b['lead_time_days'] }} hari &nbsp;·&nbsp; L maks = {{ $b['lead_time_max_days'] }} hari
+                            </div>
+                        </div>
+
+                        {{-- 4. Safety stock --}}
+                        <div class="sn-breakdown-step">
+                            <div class="sn-breakdown-title">4. Safety stock (stok cadangan)</div>
+                            <div class="sn-breakdown-desc">
+                                Cadangan untuk kondisi terburuk: pemakaian seramai hari paling ramai <strong>dan</strong>
+                                supplier datang paling telat. Dihitung dari kebutuhan terburuk dikurangi kebutuhan normal
+                                selama menunggu barang datang.
+                            </div>
+                            <div>Kebutuhan normal = D̄ × L̄ = {{ $f($b['adc']) }} × {{ $b['lead_time_days'] }} = <strong>{{ $f($kebutuhanNormal) }}</strong></div>
+                            <div>Kebutuhan terburuk = D maks × L maks = {{ $f($b['d_max']) }} × {{ $b['lead_time_max_days'] }} = <strong>{{ $f($kebutuhanTerburuk) }}</strong></div>
+                            <div class="sn-formula-calc">
+                                Safety Stock = {{ $f($kebutuhanTerburuk) }} − {{ $f($kebutuhanNormal) }} = {{ $f($b['safety_stock']) }}
+                            </div>
+                        </div>
+
+                        {{-- 5. Batas minimum rendah --}}
+                        <div class="sn-breakdown-step">
+                            <div class="sn-breakdown-title">5. Batas Minimum Rendah (titik pesan ulang)</div>
+                            <div class="sn-breakdown-desc">
+                                Kalau stok turun sampai angka ini, <strong>sudah waktunya memesan</strong>.
+                                Jumlah ini cukup untuk dipakai selama menunggu kiriman, ditambah stok cadangan.
+                            </div>
+                            <div class="sn-formula-calc">
+                                Batas Rendah = (D̄ × L̄) + Safety Stock = {{ $f($kebutuhanNormal) }} + {{ $f($b['safety_stock']) }} = {{ $f($b['low_threshold']) }}
+                            </div>
+                        </div>
+
+                        {{-- 6. Batas minimum kritis --}}
+                        <div class="sn-breakdown-step">
+                            <div class="sn-breakdown-title">6. Batas Minimum Kritis</div>
+                            <div class="sn-breakdown-desc">
+                                Sama dengan safety stock. Kalau stok sudah di bawah angka ini,
+                                <strong>stok cadangan mulai terpakai</strong> dan barang perlu segera dipesan.
+                            </div>
+                            <div class="sn-formula-calc">
+                                Batas Kritis = Safety Stock = {{ $f($b['critical_threshold']) }}
+                            </div>
+                        </div>
+
+                        {{-- Kesimpulan status --}}
+                        <div class="sn-breakdown-conclusion">
+                            <strong>Kesimpulan:</strong> stok sekarang <strong>{{ $item->stok }}</strong>,
+                            @if ($item->status === 'habis')
+                                stok sudah habis, jadi statusnya <strong>Habis</strong>.
+                            @elseif ($item->status === 'kritis')
+                                sudah di bawah atau sama dengan Batas Kritis ({{ $f($b['critical_threshold']) }}), jadi statusnya <strong>Kritis</strong>.
+                            @elseif ($item->status === 'rendah')
+                                sudah di bawah atau sama dengan Batas Rendah ({{ $f($b['low_threshold']) }}) tapi masih di atas Batas Kritis ({{ $f($b['critical_threshold']) }}), jadi statusnya <strong>Rendah</strong>.
+                            @else
+                                masih di atas Batas Rendah ({{ $f($b['low_threshold']) }}), jadi statusnya <strong>Aman</strong>.
+                            @endif
+                        </div>
+
+                        <div class="sn-breakdown-source">
+                            Rumus safety stock dan titik pesan ulang: Setiawan (2024); konsep reorder point: Afrizal et al. (2025).
+                            Angka di bagian atas kartu dibulatkan ke atas.
                         </div>
                     @endif
                 </div>
