@@ -3,6 +3,11 @@
 
 <style>
     body { padding-top: 40px; }
+    /* Warna status stok: peta risiko 4 skala (sama dengan Notifikasi & Pengaturan Batas Minimum) */
+    .mc-badge.aman { background:#16a34a; color:#fff; }
+    .mc-badge.rendah { background:#ca8a04; color:#fff; }
+    .mc-badge.kritis { background:#ea580c; color:#fff; }
+    .mc-badge.habis { background:#991b1b; color:#fff; }
     .btn-orange { background-color: #f97316; color: #fff; border: none; transition: 0.3s; }
     .btn-orange:hover { background-color: #ea580c; color: #fff; }
     .btn-outline-dark { border: 1px solid #1e293b; color: #1e293b; transition: 0.3s; background: transparent; font-weight: 600;}

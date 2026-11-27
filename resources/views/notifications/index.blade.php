@@ -205,7 +205,7 @@
     .notif-item-badge::before {
         content: '●';
         font-size: 0.55rem;
-        color: var(--accent, #ccc);
+        color: currentColor;
     }
 
     /* Notifikasi pemulihan: Aman = hijau penuh (tuntas), Membaik = hijau muda + panah (belum tuntas) */
@@ -497,28 +497,28 @@
     {{-- Ringkasan jumlah per status (hanya di tampilan utama, bukan di riwayat) --}}
     @if(!$isRiwayat)
     <div class="notif-summary">
-        <div class="notif-summary-card" style="--accent:#0dcaf0; --accent-soft:#e0f7fa; --accent-text:#0e7490;">
+        <div class="notif-summary-card" style="--accent:#ca8a04; --accent-soft:#ca8a04; --accent-text:#ffffff;">
             <div>
                 <div class="count">{{ $levelCounts['info'] ?? 0 }}</div>
                 <div class="label">Rendah</div>
             </div>
             <div class="icon-circle"><i class="fa-solid fa-circle-info"></i></div>
         </div>
-        <div class="notif-summary-card" style="--accent:#f5b301; --accent-soft:#fef3c7; --accent-text:#92400e;">
+        <div class="notif-summary-card" style="--accent:#ea580c; --accent-soft:#ea580c; --accent-text:#ffffff;">
             <div>
                 <div class="count">{{ $levelCounts['warning'] ?? 0 }}</div>
                 <div class="label">Kritis</div>
             </div>
             <div class="icon-circle"><i class="fa-solid fa-triangle-exclamation"></i></div>
         </div>
-        <div class="notif-summary-card" style="--accent:#dc3545; --accent-soft:#fee2e2; --accent-text:#b91c1c;">
+        <div class="notif-summary-card" style="--accent:#991b1b; --accent-soft:#991b1b; --accent-text:#ffffff;">
             <div>
                 <div class="count">{{ $levelCounts['critical'] ?? 0 }}</div>
                 <div class="label">Habis</div>
             </div>
             <div class="icon-circle"><i class="fa-solid fa-box-open"></i></div>
         </div>
-        <div class="notif-summary-card" style="--accent:#7c3aed; --accent-soft:#ede9fe; --accent-text:#5b21b6;">
+        <div class="notif-summary-card" style="--accent:#7c3aed; --accent-soft:#7c3aed; --accent-text:#ffffff;">
             <div>
                 <div class="count">{{ $levelCounts['kadaluarsa'] ?? 0 }}</div>
                 <div class="label">Kadaluarsa</div>
@@ -574,11 +574,11 @@
                         : $notif->level;
 
                     $colors = $isAmanKembali
-                        ? ['accent' => '#16a34a', 'soft' => '#dcfce7', 'text' => '#15803d']
+                        ? ['accent' => '#16a34a', 'soft' => '#16a34a', 'text' => '#ffffff']
                         : match($levelTampil) {
-                        'critical' => ['accent' => '#dc3545', 'soft' => '#fee2e2', 'text' => '#b91c1c'],
-                        'warning'  => ['accent' => '#f5b301', 'soft' => '#fef3c7', 'text' => '#92400e'],
-                        default    => ['accent' => '#0dcaf0', 'soft' => '#e0f7fa', 'text' => '#0e7490'],
+                        'critical' => ['accent' => '#991b1b', 'soft' => '#991b1b', 'text' => '#ffffff'],
+                        'warning'  => ['accent' => '#ea580c', 'soft' => '#ea580c', 'text' => '#ffffff'],
+                        default    => ['accent' => '#ca8a04', 'soft' => '#ca8a04', 'text' => '#ffffff'],
                     };
                     $badgeClass = $isAmanKembali ? 'badge-aman' : '';
                     $levelLabel = $isAmanKembali
@@ -676,8 +676,8 @@
                     $sudah   = $exp->status === 'kadaluarsa';
 
                     $warnaExp = $sudah
-                        ? ['accent' => '#7c3aed', 'soft' => '#ede9fe', 'text' => '#5b21b6']
-                        : ['accent' => '#ea580c', 'soft' => '#ffedd5', 'text' => '#9a3412'];
+                        ? ['accent' => '#5b21b6', 'soft' => '#5b21b6', 'text' => '#ffffff']
+                        : ['accent' => '#8b5cf6', 'soft' => '#8b5cf6', 'text' => '#ffffff'];
 
                     if ($sudah) {
                         $judulExp = 'Stok ' . $exp->nama_barang . ' sudah kadaluarsa';
@@ -779,9 +779,9 @@
                     $warnaRiwayat = $r->type === 'resolution'
                         ? '#16a34a'
                         : match($r->level) {
-                            'critical' => '#dc3545',
-                            'warning'  => '#f5b301',
-                            default    => '#0dcaf0',
+                            'critical' => '#991b1b',
+                            'warning'  => '#ea580c',
+                            default    => '#ca8a04',
                         };
                 @endphp
 

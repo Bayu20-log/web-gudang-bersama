@@ -1,23 +1,24 @@
 @php
-    // Warna badge berdasarkan level notifikasi (info/warning/critical)
-    $levelColor = match ($level) {
-        'info' => '#0d6efd',      // biru
-        'warning' => '#fd7e14',   // oranye
-        'critical' => '#dc3545',  // merah
+    // Warna header mengikuti peta risiko 4 skala (sama dengan halaman aplikasi):
+    // Aman = hijau, Rendah = kuning mustard, Kritis = oranye, Habis = merah tua
+    $levelColor = $type === 'resolution' ? '#16a34a' : match ($level) {
+        'info' => '#ca8a04',      // Rendah
+        'warning' => '#ea580c',   // Kritis
+        'critical' => '#991b1b',  // Habis
         default => '#6c757d',     // abu-abu (fallback)
     };
 
-    $levelLabel = match ($level) {
-        'info' => 'INFO',
-        'warning' => 'WARNING',
-        'critical' => 'CRITICAL',
+    $levelLabel = $type === 'resolution' ? 'PEMULIHAN' : match ($level) {
+        'info' => 'RENDAH',
+        'warning' => 'KRITIS',
+        'critical' => 'HABIS',
         default => strtoupper($level),
     };
 
     $typeLabel = match ($type) {
         'initial' => 'Peringatan Baru',
         'escalation' => 'Stok Makin Menipis',
-        'resolution' => 'Resolusi',
+        'resolution' => 'Stok Membaik',
         'reminder' => 'Pengingat',
         default => ucfirst($type),
     };
@@ -75,13 +76,13 @@
                                 </tr>
                                 @if($lowThreshold !== null)
                                 <tr>
-                                    <td style="border-bottom:1px solid #e9ecef;"><strong>Threshold Rendah</strong></td>
+                                    <td style="border-bottom:1px solid #e9ecef;"><strong>Batas Minimum Rendah</strong></td>
                                     <td style="border-bottom:1px solid #e9ecef;">{{ $lowThreshold }}</td>
                                 </tr>
                                 @endif
                                 @if($criticalThreshold !== null)
                                 <tr style="background-color:#f8f9fa;">
-                                    <td><strong>Threshold Kritis</strong></td>
+                                    <td><strong>Batas Minimum Kritis</strong></td>
                                     <td>{{ $criticalThreshold }}</td>
                                 </tr>
                                 @endif

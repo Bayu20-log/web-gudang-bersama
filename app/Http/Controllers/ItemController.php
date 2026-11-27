@@ -40,8 +40,15 @@ class ItemController extends Controller
         $thresholds = DB::table('stock_thresholds')
             ->whereIn('item_id', $items->pluck('kode_barang'))
             ->pluck('low_threshold', 'item_id');
-        $items->getCollection()->transform(function ($item) use ($thresholds) {
+        // Status stok (aman/rendah/kritis/habis) memakai logika yang sama dengan Notifikasi
+        $thresholdService = app(\App\Services\AdaptiveThresholdService::class);
+        $items->getCollection()->transform(function ($item) use ($thresholds, $thresholdService) {
             $item->batas_rendah = $thresholds[$item->kode_barang] ?? null;
+            try {
+                $item->status_stok = $thresholdService->classifyStatus((string) $item->kode_barang);
+            } catch (\Throwable $e) {
+                $item->status_stok = null;
+            }
             return $item;
         });
 

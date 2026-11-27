@@ -222,8 +222,8 @@
 
     .sn-adc-zero-note {
         margin-top: 0.75rem;
-        background: #fef3c7;
-        color: #92400e;
+        background: #fef9c3;
+        color: #854d0e;
         border-radius: 10px;
         padding: 0.6rem 0.9rem;
         font-size: 0.82rem;
@@ -286,12 +286,12 @@
 
     @php
         // Skema warna mengikuti standar manajemen risiko:
-        // Aman = biru, Rendah = hijau, Kritis = kuning, Habis = merah
+        // Aman = hijau, Rendah = kuning, Kritis = oranye, Habis = merah tua
         $statusColors = [
-            'aman'   => ['bg' => '#dbeafe', 'text' => '#1d4ed8', 'label' => 'Aman', 'icon' => 'fa-circle-check'],
-            'rendah' => ['bg' => '#dcfce7', 'text' => '#15803d', 'label' => 'Rendah', 'icon' => 'fa-circle-info'],
-            'kritis' => ['bg' => '#fef3c7', 'text' => '#92400e', 'label' => 'Kritis', 'icon' => 'fa-triangle-exclamation'],
-            'habis'  => ['bg' => '#fee2e2', 'text' => '#b91c1c', 'label' => 'Habis', 'icon' => 'fa-box-open'],
+            'aman'   => ['bg' => '#16a34a', 'text' => '#ffffff', 'label' => 'Aman', 'icon' => 'fa-circle-check'],
+            'rendah' => ['bg' => '#ca8a04', 'text' => '#ffffff', 'label' => 'Rendah', 'icon' => 'fa-circle-info'],
+            'kritis' => ['bg' => '#ea580c', 'text' => '#ffffff', 'label' => 'Kritis', 'icon' => 'fa-triangle-exclamation'],
+            'habis'  => ['bg' => '#991b1b', 'text' => '#ffffff', 'label' => 'Habis', 'icon' => 'fa-box-open'],
         ];
         $statusHint = [
             'aman'   => 'Stok mencukupi, belum perlu tindakan.',
@@ -485,9 +485,9 @@
         <div class="sn-section-title">📋 Riwayat Notifikasi Terbaru</div>
         @php
             $historyBorder = [
-                'info'     => '#0dcaf0',
-                'warning'  => '#f59e0b',
-                'critical' => '#dc3545',
+                'info'     => '#ca8a04',
+                'warning'  => '#ea580c',
+                'critical' => '#991b1b',
             ];
         @endphp
         @forelse ($notifications as $notif)

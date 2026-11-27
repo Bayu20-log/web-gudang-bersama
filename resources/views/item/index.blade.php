@@ -108,14 +108,14 @@
                 @forelse($items as $item)
                     @php
                         $qtySaatIni = ($item->barang_masuk_sum_jumlah ?? 0) - ($item->barang_keluar_sum_jumlah_keluar ?? 0);
-                        $qtyColor = $qtySaatIni <= 0 ? '#64748b' : (($item->batas_rendah ?? 0) > 0 && $qtySaatIni <= $item->batas_rendah ? '#ef4444' : '#16a34a');
+                        $qtyColor = ['aman' => '#16a34a', 'rendah' => '#ca8a04', 'kritis' => '#ea580c', 'habis' => '#991b1b'][$item->status_stok ?? ''] ?? '#64748b'; $qtyText = '#ffffff';
                     @endphp
                     <tr>
                         <td class="fw-medium text-secondary">{{ $item->kode_barang }}</td>
                         <td class="fw-bold" style="color: #1e293b;">{{ $item->nama_barang }}</td>
                         <td>{{ $item->kategori->kategori }}</td>
                         <td>{{ $item->satuan->nama_satuan ?? '-' }}</td>
-                        <td><span class="fw-bold" style="color: {{ $qtyColor }};">{{ $qtySaatIni }}</span></td>
+                        <td><span class="badge px-3 py-2 rounded-pill" style="background-color: {{ $qtyColor }}; color: {{ $qtyText }};">{{ $qtySaatIni }}</span></td>
                         <td><span class="badge bg-secondary px-3 py-2 rounded-pill">{{ $item->batas_rendah === null ? "Belum dihitung" : ($item->batas_rendah > 0 ? number_format($item->batas_rendah, 0, ",", ".") : "Belum ada pemakaian") }}</span></td>
                         <td>
                             @if ($item->foto)
@@ -164,13 +164,13 @@
                 @endif
                 @php
                     $qtySaatIni = ($item->barang_masuk_sum_jumlah ?? 0) - ($item->barang_keluar_sum_jumlah_keluar ?? 0);
-                    $qtyColor = $qtySaatIni <= 0 ? '#64748b' : (($item->batas_rendah ?? 0) > 0 && $qtySaatIni <= $item->batas_rendah ? '#ef4444' : '#16a34a');
+                    $qtyColor = ['aman' => '#16a34a', 'rendah' => '#ca8a04', 'kritis' => '#ea580c', 'habis' => '#991b1b'][$item->status_stok ?? ''] ?? '#64748b'; $qtyText = '#ffffff';
                 @endphp
                 <div class="flex-grow-1">
                     <div class="mc-title">{{ $item->nama_barang }}</div>
                     <div class="mc-sub">{{ $item->kode_barang }} &middot; {{ $item->kategori->kategori }}</div>
                     <div class="mc-sub">
-                        Stok: <span class="fw-bold" style="color: {{ $qtyColor }};">{{ $qtySaatIni }}</span>
+                        Stok: <span class="badge rounded-pill" style="background-color: {{ $qtyColor }}; color: {{ $qtyText }};">{{ $qtySaatIni }}</span>
                         {{ $item->satuan->nama_satuan ?? '' }} &middot; Batas Min. {{ $item->batas_rendah === null ? "Belum dihitung" : ($item->batas_rendah > 0 ? number_format($item->batas_rendah, 0, ",", ".") : "Belum ada pemakaian") }}
                     </div>
                 </div>

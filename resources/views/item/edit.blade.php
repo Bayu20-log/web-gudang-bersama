@@ -458,15 +458,15 @@
                     padding: 1.1rem 0.75rem;
                 }
                 .tc-stats .tc-stat-icon { display: none; }
-                .tc-stats .tc-stat-card:nth-child(1) { background: #e0f7fa; }
-                .tc-stats .tc-stat-card:nth-child(2) { background: #ffedd5; }
-                .tc-stats .tc-stat-card:nth-child(3) { background: #fee2e2; }
+                .tc-stats .tc-stat-card:nth-child(1) { background: #475569; }
+                .tc-stats .tc-stat-card:nth-child(2) { background: #ca8a04; }
+                .tc-stats .tc-stat-card:nth-child(3) { background: #ea580c; }
                 .tc-stats .tc-stat-card:nth-child(1) .tc-stat-value,
-                .tc-stats .tc-stat-card:nth-child(1) .tc-stat-label { color: #0e7490; }
+                .tc-stats .tc-stat-card:nth-child(1) .tc-stat-label { color: #ffffff; }
                 .tc-stats .tc-stat-card:nth-child(2) .tc-stat-value,
-                .tc-stats .tc-stat-card:nth-child(2) .tc-stat-label { color: #9a3412; }
+                .tc-stats .tc-stat-card:nth-child(2) .tc-stat-label { color: #ffffff; }
                 .tc-stats .tc-stat-card:nth-child(3) .tc-stat-value,
-                .tc-stats .tc-stat-card:nth-child(3) .tc-stat-label { color: #b91c1c; }
+                .tc-stats .tc-stat-card:nth-child(3) .tc-stat-label { color: #ffffff; }
 
                 /* ===== Tampilan HP ===== */
                 @media (max-width: 576px) {
@@ -509,7 +509,7 @@
                         </div>
                     </div>
                     <div class="tc-stat-card">
-                        <div class="tc-stat-icon" style="--tc-accent:#f97316; --tc-soft:#ffedd5;"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                        <div class="tc-stat-icon" style="--tc-accent:#f59e0b; --tc-soft:#fef3c7;"><i class="fa-solid fa-triangle-exclamation"></i></div>
                         <div>
                             <div class="tc-stat-value" id="tc-low-value">{{ number_format($thresholdConfig->low_threshold ?? 0, 2) }}</div>
                             <div class="tc-stat-label">Batas Minimum Rendah</div>
@@ -535,15 +535,16 @@
                     <div class="tc-section-title">📍 Posisi Stok Sekarang</div>
                     <div class="tc-gauge-current">Stok aktual saat ini: <strong>{{ $currentStock }}</strong> unit</div>
                     <div class="tc-gauge-track" id="tc-gauge-track">
-                        <div class="tc-gauge-zone" id="tc-zone-kritis" style="background:#dc3545;"></div>
-                        <div class="tc-gauge-zone" id="tc-zone-rendah" style="background:#f59e0b;"></div>
+                        <div class="tc-gauge-zone" id="tc-zone-kritis" style="background:#ea580c;"></div>
+                        <div class="tc-gauge-zone" id="tc-zone-rendah" style="background:#ca8a04;"></div>
                         <div class="tc-gauge-zone" id="tc-zone-aman" style="background:#16a34a;"></div>
                         <div class="tc-gauge-marker" id="tc-gauge-marker"></div>
                         <div class="tc-gauge-marker-label" id="tc-gauge-marker-label"></div>
                     </div>
                     <div class="tc-gauge-legend">
-                        <span><i style="background:#dc3545;"></i> Kritis</span>
-                        <span><i style="background:#f59e0b;"></i> Rendah</span>
+                        <span><i style="background:#991b1b;"></i> Habis (stok 0)</span>
+                        <span><i style="background:#ea580c;"></i> Kritis</span>
+                        <span><i style="background:#ca8a04;"></i> Rendah</span>
                         <span><i style="background:#16a34a;"></i> Aman</span>
                     </div>
                 </div>
