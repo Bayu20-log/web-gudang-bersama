@@ -149,13 +149,30 @@
                 </tr>             
             </thead>             
             <tbody>                 
+                @php
+                    // Warna Stok Akhir mengikuti status stok barang (peta risiko 4 skala, sama dengan Daftar Produk).
+                    // Status dihitung per barang (total semua lokasi & kondisi), bukan per baris.
+                    $warnaStatusStok = ['aman' => '#16a34a', 'rendah' => '#ca8a04', 'kritis' => '#ea580c', 'habis' => '#991b1b'];
+                    $statusPerNama = [];
+                    try {
+                        $layananThreshold = app(\App\Services\AdaptiveThresholdService::class);
+                        $itemsDiHalaman = \App\Models\Item::where('user_id', auth()->id())
+                            ->whereIn('nama_barang', collect($grouped->items())->pluck('nama_barang')->unique())
+                            ->get(['kode_barang', 'nama_barang']);
+                        foreach ($itemsDiHalaman as $it) {
+                            $statusPerNama[$it->nama_barang] = $layananThreshold->classifyStatus((string) $it->kode_barang);
+                        }
+                    } catch (\Throwable $e) {
+                        $statusPerNama = [];
+                    }
+                @endphp
                 @forelse($grouped as $index => $row)                     
                     <tr>                         
                         <td class="fw-medium text-secondary">{{ ($grouped->firstItem() ?? 0) + $index }}</td>                         
                         <td class="fw-bold text-dark">{{ $row['nama_barang'] }}</td>                         
                         <td>{{ $row['lokasi'] }}</td>                         
                         <td><span class="mc-badge {{ ['Baik' => 'aman', 'Segera Kadaluarsa' => 'rendah', 'Kadaluarsa' => 'kritis'][$row['kondisi']] ?? 'habis' }}">{{ $row['kondisi'] }}</span></td>                         
-                        <td><span class="badge px-3 py-2 rounded-pill fs-6" style="background-color: #22c55e; color: #ffffff;">{{ $row['stok_akhir'] }}</span></td>                         
+                        <td><span class="badge px-3 py-2 rounded-pill fs-6" style="background-color: {{ $warnaStatusStok[$statusPerNama[$row['nama_barang']] ?? ''] ?? '#64748b' }}; color: #ffffff;">{{ $row['stok_akhir'] }}</span></td>                         
                         <td>Rp {{ number_format($row['harga_beli'], 0, ',', '.') }}</td>                         
                         <td class="fw-bold text-dark">Rp {{ number_format($row['jumlah_aset'], 0, ',', '.') }}</td>                     
                     </tr>                 
@@ -179,7 +196,7 @@
                 <div class="rcard-stats">
                     <div>
                         <div class="stat-label">Stok Akhir</div>
-                        <div class="stat-value" style="color:#16a34a;">{{ $row['stok_akhir'] }}</div>
+                        <div class="stat-value" style="color:{{ $warnaStatusStok[$statusPerNama[$row['nama_barang']] ?? ''] ?? '#64748b' }};">{{ $row['stok_akhir'] }}</div>
                     </div>
                     <div>
                         <div class="stat-label">Harga Beli</div>
