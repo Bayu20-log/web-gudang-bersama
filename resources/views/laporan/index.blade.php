@@ -199,7 +199,7 @@
                         <td class="text-danger fw-bold">-{{ $item['total_keluar'] }}</td>
                         <td>
                             {{ $stokAkhir }}
-                            @if($batas > 0)<span class="text-muted" style="font-size:12px;"> / batas {{ $batas }}</span>@endif
+                            @if($batas > 0)<span class="text-muted" style="font-size:12px;"> / min {{ $batas }}</span>@endif
                         </td>
                         <td><span class="mc-badge {{ $badgeClass }}">{{ $status }}</span></td>
                         <td>{{ is_array($item['lokasi']) ? ($item['lokasi']['nama_lokasi'] ?? '-') : $item['lokasi'] }}</td>
@@ -248,7 +248,7 @@
                     </div>
                     <div>
                         <div class="stat-label">Stok Akhir</div>
-                        <div class="stat-value" style="color:#1e293b;">{{ $stokAkhir }}@if($batas > 0)<span class="stat-sub"> / batas {{ $batas }}</span>@endif</div>
+                        <div class="stat-value" style="color:#1e293b;">{{ $stokAkhir }}@if($batas > 0)<span class="stat-sub"> / min {{ $batas }}</span>@endif</div>
                     </div>
                 </div>
                 @if($status !== 'AMAN' && $role === 'gudang')
