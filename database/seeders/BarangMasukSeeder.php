@@ -66,7 +66,7 @@ class BarangMasukSeeder extends Seeder
                 'id_lokasi'          => $lokasi->id,
                 'id_kondisi'         => $kondisi->id,
                 'user_id'            => $this->userId,
-                'catatan'            => 'Import otomatis dari Log Stok RAKSAKTI',
+                'catatan'            => 'Penerimaan Penjualan',
             ]);
         }
     }

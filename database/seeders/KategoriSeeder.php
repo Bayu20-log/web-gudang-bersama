@@ -17,7 +17,7 @@ class KategoriSeeder extends Seeder
             Kategori::create([
                 'user_id'   => $this->userId,
                 'kategori'  => $nama,
-                'deskripsi' => "Kategori {$nama} (hasil import dari Log Stok RAKSAKTI)",
+                'deskripsi' => "Kategori {$nama} (-)",
             ]);
         }
     }

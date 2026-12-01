@@ -243,7 +243,10 @@
                                 <ul class="dropdown-menu">
                                     <li><a class="dropdown-item {{ $routeName === 'prediksi.index' ? 'active' : '' }}" href="{{ route('prediksi.index') }}">Prediksi</a></li>
                                     <LI><a class="dropdown-item {{ $routeName === 'prediksi.create' ? 'active' : '' }}" href="{{ route('prediksi.create') }}">Buat Prediksi</a></LI>
+                                    <li><a class="dropdown-item {{ $routeName === 'purchase-order.index' ? 'active' : '' }}" href="{{ route('purchase-order.index') }}">PO</a></li>
                                 </ul>
+
+
                             </li>
 
 

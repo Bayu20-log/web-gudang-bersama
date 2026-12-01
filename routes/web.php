@@ -17,6 +17,7 @@ use App\Http\Controllers\SatuanController;
 use App\Http\Controllers\DashboardGudangController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PrediksiController;
+use App\Http\Controllers\PurchaseOrderController;
 
 use Illuminate\Support\Facades\Route;
 
@@ -116,6 +117,13 @@ Route::middleware(['auth', 'auto.logout'])->group(function () {
         Route::get('/export-aset-excel', [ExportController::class, 'exportAsetExcel'])->name('export.aset.excel');
         Route::get('/export-aset-pdf', [ExportController::class, 'exportAsetPdf'])->name('export.aset.pdf');
         
+        Route::get('purchase-order',                       [PurchaseOrderController::class, 'index'])->name('purchase-order.index');
+        Route::get('purchase-order/create',                [PurchaseOrderController::class, 'create'])->name('purchase-order.create');
+        Route::get('purchase-order/{purchaseOrder}',       [PurchaseOrderController::class, 'show'])->name('purchase-order.show'); // setelah route create
+        Route::get('purchase-order/{purchaseOrder}/realisasi', [PurchaseOrderController::class, 'realisasi'])->name('purchase-order.realisasi');
+        Route::post('purchase-order',                      [PurchaseOrderController::class, 'store'])->name('purchase-order.store');
+        Route::get('purchase-order/{purchaseOrder}/pdf',   [PurchaseOrderController::class, 'pdf'])->name('purchase-order.pdf');
+        Route::get('purchase-order/{purchaseOrder}/realisasi', [PurchaseOrderController::class, 'realisasi'])->name('purchase-order.realisasi');
 
 
     // 👇 Hanya untuk role GUDANG

@@ -66,7 +66,7 @@ class BarangKeluarSeeder extends Seeder
                 'penerima'         => 'Konsumen Bar',
                 'lokasi_tujuan'    => 'Konsumsi Langsung',
                 'id_kondisi'       => $kondisi->id,
-                'catatan'          => 'Import otomatis dari Log Stok RAKSAKTI',
+                'catatan'          => 'Penerimaan Penjualan',
             ]);
         }
     }

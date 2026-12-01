@@ -24,12 +24,15 @@ class PrediksiController extends Controller
      * Halaman riwayat (history) prediksi milik user login.
      * rmse/mae/mape diambil dari forecast_model_results yang is_selected = true,
      * karena forecast_runs sendiri tidak menyimpan nilai error (sesuai desain tabel TA).
+     *
+     * BARU: default urutan berdasarkan tanggal prediksi (tanggal mulai forecast),
+     * tersedia lewat kolom alias 'tanggal_mulai_prediksi'.
      */
     public function index(Request $request)
     {
         $nama   = $request->nama_barang;
         $model  = $request->selected_model;
-        $sortBy = $request->sort_by ?? 'created_at';
+        $sortBy = $request->sort_by ?? 'tanggal_mulai_prediksi';
         $sortDir = $request->sort_dir === 'asc' ? 'asc' : 'desc';
         $userId = auth()->id();
 
@@ -55,6 +58,12 @@ class PrediksiController extends Controller
                     ->join('forecast_model_results', 'forecast_model_results.id', '=', 'forecast_values.model_result_id')
                     ->whereColumn('forecast_model_results.forecast_run_id', 'forecast_runs.id')
                     ->where('forecast_model_results.is_selected', true),
+                // BARU: tanggal pertama yang diprediksi (dipakai untuk urutan & kolom tanggal)
+                'tanggal_mulai_prediksi' => DB::table('forecast_values')
+                    ->selectRaw('MIN(forecast_values.forecast_date)')
+                    ->join('forecast_model_results', 'forecast_model_results.id', '=', 'forecast_values.model_result_id')
+                    ->whereColumn('forecast_model_results.forecast_run_id', 'forecast_runs.id')
+                    ->where('forecast_model_results.is_selected', true),
             ])
             ->with('item')
             ->where('user_id', $userId)
@@ -63,12 +72,15 @@ class PrediksiController extends Controller
             })
             ->when($model, fn($q) => $q->where('selected_model', $model));
 
-        $allowedSort = ['created_at', 'selected_model'];
+        $allowedSort = ['created_at', 'selected_model', 'tanggal_mulai_prediksi'];
         if (!in_array($sortBy, $allowedSort, true)) {
-            $sortBy = 'created_at';
+            $sortBy = 'tanggal_mulai_prediksi';
         }
 
-        $data = $query->orderBy($sortBy, $sortDir)->paginate(10)->appends($request->query());
+        $data = $query->orderBy($sortBy, $sortDir)
+            ->orderBy('forecast_runs.id', 'desc')
+            ->paginate(10)
+            ->appends($request->query());
 
         return view('prediksi.index', [
             'data' => $data,
@@ -114,6 +126,29 @@ class PrediksiController extends Controller
     }
 
     /**
+     * BARU: cari run prediksi yang sudah ada untuk item + periode prediksi yang sama
+     * (tanggal mulai & tanggal akhir sama persis, model terpilih). Return id run, atau null.
+     */
+    protected function findDuplicateRunId(int $userId, string $kodeBarang, Carbon $mulai, Carbon $akhir): ?int
+    {
+        $row = DB::table('forecast_runs')
+            ->join('forecast_model_results', 'forecast_model_results.forecast_run_id', '=', 'forecast_runs.id')
+            ->join('forecast_values', 'forecast_values.model_result_id', '=', 'forecast_model_results.id')
+            ->where('forecast_runs.user_id', $userId)
+            ->where('forecast_runs.item_id', $kodeBarang)
+            ->where('forecast_model_results.is_selected', true)
+            ->groupBy('forecast_runs.id')
+            ->havingRaw(
+                'MIN(DATE(forecast_values.forecast_date)) = ? AND MAX(DATE(forecast_values.forecast_date)) = ?',
+                [$mulai->toDateString(), $akhir->toDateString()]
+            )
+            ->select('forecast_runs.id')
+            ->first();
+
+        return $row ? (int) $row->id : null;
+    }
+
+    /**
      * STEP 1: pilih item -> tampilkan info histori + form pilih rentang tanggal.
      * STEP 2: setelah tanggal_mulai & tanggal_akhir dipilih -> BARU sistem cek
      * kelayakan data & uji SES/HWES/ARIMA -> tampilkan tabel perbandingan +
@@ -124,6 +159,9 @@ class PrediksiController extends Controller
      * memilih tanggal mulai yang ternyata sudah ada datanya (mode backtest),
      * model tetap dilatih seolah-olah tanggal setelahnya belum diketahui, supaya
      * perbandingan actual vs prediksi di step berikutnya valid.
+     *
+     * BARU: tanggal mulai divalidasi terhadap data terakhir (maks. gap & minimal
+     * history) lewat ForecastingService::validateForecastStart().
      */
     public function create(Request $request)
     {
@@ -143,6 +181,7 @@ class PrediksiController extends Controller
         $dataEnd            = null;
         $horizonHari        = null;
         $dateError          = null;
+        $duplicateRunId     = null;   // BARU
 
         if ($kodeBarang) {
             $selectedItem = Item::where('kode_barang', $kodeBarang)->firstOrFail();
@@ -177,14 +216,19 @@ class PrediksiController extends Controller
                 } else {
                     $horizonHari = $mulaiDate->diffInDays($akhirDate) + 1;
 
-                    $trainingSeries = $this->seriesSebelumTanggal($series, $mulaiDate);
-                    $trainingDataPoints = $trainingSeries->count();
+                    // BARU: cek jarak ke data terakhir + minimal history sebelum tanggal mulai
+                    $dateError = $this->forecasting->validateForecastStart($series, $mulaiDate);
 
-                    $feasible = $this->forecasting->isFeasible($trainingSeries);
+                    if (!$dateError) {
+                        $trainingSeries = $this->seriesSebelumTanggal($series, $mulaiDate);
+                        $trainingDataPoints = $trainingSeries->count();
 
-                    if ($feasible) {
+                        $feasible = true;
                         $isThin = $this->forecasting->isDataThin($trainingSeries);
                         $evaluations = $this->forecasting->evaluateAllModels($trainingSeries);
+
+                        // BARU: peringatan kalau peramalan yang sama sudah pernah dibuat
+                        $duplicateRunId = $this->findDuplicateRunId(auth()->id(), $kodeBarang, $mulaiDate, $akhirDate);
                     }
                 }
             }
@@ -193,8 +237,11 @@ class PrediksiController extends Controller
         return view('prediksi.create', compact(
             'items', 'kodeBarang', 'selectedItem', 'feasible', 'isThin', 'evaluations',
             'dataPoints', 'trainingDataPoints', 'dataStart', 'dataEnd',
-            'tanggalMulai', 'tanggalAkhir', 'horizonHari', 'dateError'
-        ))->with('minDataPoints', $this->forecasting->minDataPoints);
+            'tanggalMulai', 'tanggalAkhir', 'horizonHari', 'dateError', 'duplicateRunId'
+        ))->with([
+            'minDataPoints' => $this->forecasting->minDataPoints,
+            'maxGapDays'    => $this->forecasting->maxGapDays,
+        ]);
     }
 
     /**
@@ -239,26 +286,32 @@ class PrediksiController extends Controller
         // tanggal forecast ternyata overlap sama data historis yang sudah ada).
         $series = $this->forecasting->getDailySeries($kodeBarang, $userId);
 
+        // BARU: validasi tanggal mulai vs data terakhir (maks. gap) + minimal history
+        $error = $this->forecasting->validateForecastStart($series, $tanggalMulai);
+        if ($error) {
+            return back()->with('error', $error);
+        }
+
+        // BARU: cegah duplikat (item + periode prediksi yang sama)
+        if ($dupId = $this->findDuplicateRunId($userId, $kodeBarang, $tanggalMulai, $tanggalAkhir)) {
+            return redirect()->route('prediksi.show', $dupId)
+                ->with('error', 'Sudah ada peramalan untuk item dan periode ini, jadi tidak disimpan lagi. Ini hasil yang sudah ada.');
+        }
+
         // Series yang BENERAN dipakai buat training model: hanya data SEBELUM
         // tanggal_mulai. Ini yang mencegah model "curang" lihat data yang
         // seharusnya belum diketahui pada tanggal_mulai yang dipilih user.
         $trainingSeries = $this->seriesSebelumTanggal($series, $tanggalMulai);
 
-        if (!$this->forecasting->isFeasible($trainingSeries)) {
-            return back()->with('error', "Data historis SEBELUM tanggal mulai yang dipilih belum cukup (kurang dari {$this->forecasting->minDataPoints} hari) untuk diprediksi.");
-        }
-
-        $daysBefore = $trainingSeries->count();
-        if ($daysBefore < $this->forecasting->minDataPoints) {
-            return back()->with('error', "Tanggal mulai prediksi yang dipilih ({$tanggalMulai->format('d M Y')}) cuma punya {$daysBefore} hari data historis sebelumnya. Minimal {$this->forecasting->minDataPoints} hari data historis dibutuhkan SEBELUM tanggal mulai prediksi. Pilih tanggal mulai yang lebih jauh ke depan, atau lengkapi data historis lebih awal.");
-        }
+        // BARU: gap hari antara data terakhir dan tanggal mulai (0 kalau nyambung / backtest)
+        $gapDays = $this->forecasting->gapDays($series, $tanggalMulai);
 
         // Uji ulang ketiga model (pakai training series yang sama dengan yang
         // ditampilkan di halaman rekomendasi) supaya ketiganya tersimpan di
         // forecast_model_results dan konsisten dengan apa yang user lihat.
         $allEvaluations = $this->forecasting->evaluateAllModels($trainingSeries);
 
-        $result = $this->forecasting->runFinalForecast($trainingSeries, $request->model, $params, $horizon, $tanggalMulai);
+        $result = $this->forecasting->runFinalForecast($trainingSeries, $request->model, $params, $horizon, $tanggalMulai, $gapDays);
 
         DB::beginTransaction();
         try {

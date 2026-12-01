@@ -16,6 +16,29 @@
     @endif
 
 
+    @php
+        // Cocokkan nama pemasok dari PO dengan Master Data Pemasok (abaikan huruf besar/kecil dan spasi tepi)
+        $namaPemasokPo = mb_strtolower(trim((string) request('pemasok')));
+        $pemasokPo = $namaPemasokPo !== ''
+            ? $pemasoks->first(fn ($p) => mb_strtolower(trim($p->nama_pemasok)) === $namaPemasokPo)
+            : null;
+    @endphp
+
+
+    {{-- Info kalau form ini dibuka dari tombol "Realisasikan" pada PO --}}
+    @if(request('po_kode'))
+        <div class="alert alert-info">
+            Form ini sudah terisi otomatis dari {{ request('po_kode') }} (item, jumlah, harga beli, pemasok, dan catatan).
+            Lengkapi lokasi, kondisi, dan tanggal, lalu simpan.
+        </div>
+        @if($namaPemasokPo !== '' && !$pemasokPo)
+            <div class="alert alert-warning">
+                Pemasok "{{ request('pemasok') }}" dari PO tidak ada di Master Data Pemasok. Pilih pemasok secara manual.
+            </div>
+        @endif
+    @endif
+
+
     <form method="POST" action="{{ route('barang-masuk.store') }}" onsubmit="return confirmSimpan();">
         @csrf
 
@@ -25,7 +48,8 @@
             <select name="kode_barang" class="form-control @error('kode_barang') is-invalid @enderror" required>
                 <option value="" disabled selected>-- Pilih Item --</option>
                 @foreach ($items as $item)
-                    <option value="{{ $item->kode_barang }}" {{ old('kode_barang') == $item->kode_barang ? 'selected' : '' }}>
+                    {{-- BARU: old() dulu, kalau kosong pakai kode_barang dari query string (prefill dari prediksi) --}}
+                    <option value="{{ $item->kode_barang }}" {{ old('kode_barang', request('kode_barang')) == $item->kode_barang ? 'selected' : '' }}>
                         {{ $item->kode_barang }} - {{ $item->nama_barang }}
                     </option>
                 @endforeach
@@ -37,12 +61,15 @@
         <div class="row">
             <div class="col-md-4 mb-3">
                 <label>Jumlah</label>
-                <input type="number" name="jumlah" class="form-control @error('jumlah') is-invalid @enderror" min="1" required>
+                {{-- BARU: value prefill dari hasil prediksi --}}
+                <input type="number" name="jumlah" class="form-control @error('jumlah') is-invalid @enderror" min="1"
+                       value="{{ old('jumlah', request('jumlah')) }}" required>
                 @error('jumlah') <div class="text-danger">{{ $message }}</div> @enderror
             </div>
             <div class="col-md-4 mb-3">
                 <label>Harga Beli</label>
-                <input type="number" name="harga_satuan" class="form-control @error('harga_satuan') is-invalid @enderror" min="0" required>
+                <input type="number" name="harga_satuan" class="form-control @error('harga_satuan') is-invalid @enderror" min="0"
+                       value="{{ old('harga_satuan', request('harga_beli')) }}" required>
                 @error('harga_satuan') <div class="text-danger">{{ $message }}</div> @enderror
             </div>
             <div class="col-md-4 mb-3">
@@ -69,7 +96,9 @@
             <select name="id_pemasok" class="form-control" required>
                 <option value="" disabled selected>-- Pilih Pemasok --</option>
                 @foreach ($pemasoks as $pemasok)
-                    <option value="{{ $pemasok->id }}">{{ $pemasok->nama_pemasok }}</option>
+                    <option value="{{ $pemasok->id }}" {{ old('id_pemasok', $pemasokPo?->id) == $pemasok->id ? 'selected' : '' }}>
+                        {{ $pemasok->nama_pemasok }}
+                    </option>
                 @endforeach
             </select>
         </div>
@@ -99,7 +128,8 @@
 
         <div class="mb-3">
             <label>Catatan</label>
-            <textarea name="catatan" class="form-control" rows="2">{{ old('catatan') }}</textarea>
+            {{-- BARU: catatan prefill dari prediksi (nomor prediksi + periode) --}}
+            <textarea name="catatan" class="form-control" rows="2">{{ old('catatan', request('catatan')) }}</textarea>
         </div>
 
 
@@ -120,6 +150,7 @@
     document.addEventListener("DOMContentLoaded", function () {
         document.querySelector('input[name="jumlah"]').addEventListener('input', updateTotalHarga);
         document.querySelector('input[name="harga_satuan"]').addEventListener('input', updateTotalHarga);
+        updateTotalHarga(); // hitung langsung untuk nilai yang sudah terisi otomatis
     });
 
 

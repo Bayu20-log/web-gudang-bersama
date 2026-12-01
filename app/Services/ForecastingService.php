@@ -25,24 +25,36 @@ use Illuminate\Support\Collection;
  */
 class ForecastingService
 {
-    public int $minDataPoints = 7; // minimal jumlah hari data historis agar layak diprediksi (hard minimum)
+    public int $minDataPoints = 14; // minimal hari data historis SEBELUM tanggal mulai prediksi (2 minggu = 2 siklus musiman HWES). Sebelumnya 7.
     public int $recommendedDataPoints = 30; // di bawah ini data dianggap "tipis", tetap boleh jalan tapi diberi warning
     public int $seasonalPeriods = 7; // pola mingguan (data harian)
+    public int $maxGapDays = 7;
+    public array $tujuanDikecualikan = ['Penghapusan', 'Retur']; // bukan permintaan, tidak dihitung di data historis // BARU: jarak maksimal (hari) antara data terakhir dan tanggal mulai prediksi
 
     /**
      * Ambil deret waktu jumlah barang keluar harian untuk 1 item milik user login.
      * Tanggal yang tidak ada transaksi diisi 0 supaya deret tetap kontinu.
      */
+    /**
+ * Ambil deret waktu jumlah barang keluar harian untuk 1 item milik user login.
+ * Hanya transaksi yang benar-benar permintaan (Penerimaan Penjualan) yang dihitung.
+ * Retur dan Penghapusan dibuang. Tanggal tanpa transaksi diisi 0 supaya deret tetap kontinu.
+ */
     public function getDailySeries(string $kodeBarang, int $userId): Collection
     {
         $rows = BarangKeluar::whereHas('item', function ($q) use ($kodeBarang) {
-                $q->where('kode_barang', $kodeBarang);
-            })
-            ->where('user_id', $userId)
-            ->selectRaw('DATE(tanggal_keluar) as tanggal, SUM(jumlah_keluar) as total')
-            ->groupBy('tanggal')
-            ->orderBy('tanggal')
-            ->get();
+        $q->where('kode_barang', $kodeBarang);
+        })
+        ->where('user_id', $userId)
+        ->where(function ($q) {
+            // NULL tetap lolos supaya data lama yang catatannya kosong tidak hilang semua
+            $q->whereNull('catatan')
+            ->orWhereNotIn('catatan', $this->tujuanDikecualikan);
+        })
+        ->selectRaw('DATE(tanggal_keluar) as tanggal, SUM(jumlah_keluar) as total')
+        ->groupBy('tanggal')
+        ->orderBy('tanggal')
+        ->get();
 
         if ($rows->isEmpty()) {
             return collect();
@@ -68,6 +80,64 @@ class ForecastingService
     public function isFeasible(Collection $series): bool
     {
         return $series->count() >= $this->minDataPoints;
+    }
+
+    /**
+     * BARU: jumlah hari "kosong" antara data terakhir dan tanggal mulai prediksi.
+     * 0 kalau tanggal mulai langsung nyambung (hari setelah data terakhir) atau
+     * kalau tanggal mulai masih di dalam rentang data historis (mode backtest).
+     */
+    public function gapDays(Collection $series, Carbon $tanggalMulai): int
+    {
+        if ($series->isEmpty()) {
+            return 0;
+        }
+
+        $dataEnd = Carbon::parse($series->last()['tanggal'])->startOfDay();
+
+        if ($tanggalMulai->lte($dataEnd)) {
+            return 0;
+        }
+
+        return max(0, (int) $dataEnd->diffInDays($tanggalMulai, true) - 1);
+    }
+
+    /**
+     * BARU: validasi tanggal mulai prediksi terhadap history data terakhir.
+     * Return pesan error (string) kalau tidak valid, atau null kalau valid.
+     *
+     * Aturan:
+     * 1. Jarak data terakhir ke tanggal mulai maksimal $maxGapDays hari.
+     *    (Contoh: data berhenti Februari, minta prediksi 11 November -> ditolak.)
+     * 2. History SEBELUM tanggal mulai minimal $minDataPoints hari.
+     */
+    public function validateForecastStart(Collection $series, Carbon $tanggalMulai): ?string
+    {
+        if ($series->isEmpty()) {
+            return 'Belum ada data histori barang keluar untuk item ini.';
+        }
+
+        $dataEnd = Carbon::parse($series->last()['tanggal'])->startOfDay();
+        $gap = $this->gapDays($series, $tanggalMulai);
+
+        if ($gap > $this->maxGapDays) {
+            $palingJauh = $dataEnd->copy()->addDays($this->maxGapDays + 1)->format('d M Y');
+            return "Data barang keluar terakhir item ini tanggal {$dataEnd->format('d M Y')}, sedangkan tanggal mulai "
+                 . "{$tanggalMulai->format('d M Y')} berjarak {$gap} hari dari data terakhir. "
+                 . "Maksimal jarak {$this->maxGapDays} hari (paling jauh {$palingJauh}). "
+                 . "Input data barang keluar terbaru dulu, atau pilih tanggal yang lebih dekat.";
+        }
+
+        $jumlahHistori = $series
+            ->filter(fn($p) => Carbon::parse($p['tanggal'])->lt($tanggalMulai))
+            ->count();
+
+        if ($jumlahHistori < $this->minDataPoints) {
+            return "History sebelum {$tanggalMulai->format('d M Y')} baru {$jumlahHistori} hari. "
+                 . "Minimal {$this->minDataPoints} hari (2 minggu) data sebelum tanggal mulai prediksi.";
+        }
+
+        return null;
     }
 
     /**
@@ -165,14 +235,16 @@ class ForecastingService
     }
 
     /**
-     * Grid search alpha (0.01 - 0.99) untuk meminimalkan RMSE pada data test
+     * Grid search alpha (0.1 - 0.9, kelipatan 0.1) untuk meminimalkan RMSE pada data test
      * (one-step-ahead pakai level terakhir hasil training).
+     * Sebelumnya 0.01 - 0.99; sekarang dibulatkan kelipatan 0.1 supaya sama dengan grid HWES
+     * dan nilai yang tampil di UI persis sama dengan nilai yang dipakai model.
      */
     public function evaluateSES(array $train, array $test): array
     {
         $best = null;
-        for ($a = 1; $a <= 99; $a++) {
-            $alpha = $a / 100;
+        for ($a = 1; $a <= 9; $a++) {
+            $alpha = $a / 10;
             $res = $this->sesForecastInSample($train, $alpha);
             $pred = array_fill(0, count($test), $res['level']); // SES = flat forecast
 
@@ -456,7 +528,7 @@ class ForecastingService
         return $results;
     }
 
-        /**
+    /**
      * Setelah user pilih model, hitung ulang forecast final di masa depan (horizon hari)
      * memakai parameter terbaik model tersebut, dievaluasi ulang pada test set untuk
      * menghasilkan RMSE/MAPE/MAE final yang disimpan ke history.
@@ -467,12 +539,18 @@ class ForecastingService
      * pengujian). Tanpa filter ini, forecastSES/HWES/ARIMA() akan diam-diam "mengintip"
      * data yang seharusnya jadi target prediksi, sehingga hasilnya terlihat lebih akurat
      * dari yang sebenarnya.
+     *
+     * $gapDays (BARU): jumlah hari kosong antara data terakhir dan tanggal mulai. Model
+     * meramal sebanyak horizon + gap hari, lalu hari-hari gap dibuang, supaya angka
+     * prediksi pertama benar-benar untuk tanggal_mulai (bukan untuk hari setelah data terakhir).
      */
-    public function runFinalForecast(Collection $series, string $model, array $params, int $horizon, ?Carbon $tanggalMulai = null): array
+    public function runFinalForecast(Collection $series, string $model, array $params, int $horizon, ?Carbon $tanggalMulai = null, int $gapDays = 0): array
     {
         $split = $this->trainTestSplit($series);
         $train = $split['train']->pluck('y')->values()->all();
         $test  = $split['test']->pluck('y')->values()->all();
+
+        $steps = $horizon + $gapDays; // BARU
 
         // Data untuk forecast final: cuma yang tanggalnya SEBELUM tanggal_mulai yang dipilih
         // user. Kalau tanggal_mulai tidak dikirim (fallback aman), pakai seluruh series
@@ -492,19 +570,24 @@ class ForecastingService
         switch ($model) {
             case 'SES':
                 $testPred = array_fill(0, count($test), $this->sesForecastInSample($train, $params['alpha'])['level']);
-                $futurePred = $this->forecastSES($full, $params['alpha'], $horizon);
+                $futurePred = $this->forecastSES($full, $params['alpha'], $steps);
                 break;
             case 'HWES':
                 $state = $this->hwesFit($train, $params['alpha'], $params['beta'], $params['gamma'], $params['seasonal_periods']);
                 $testPred = $this->hwesForecast($state, count($test));
-                $futurePred = $this->forecastHWES($full, $params, $horizon);
+                $futurePred = $this->forecastHWES($full, $params, $steps);
                 break;
             case 'ARIMA':
                 $testPred = $this->arimaForecastValues($train, $params['p'], $params['d'], count($test));
-                $futurePred = $this->forecastARIMA($full, $params, $horizon);
+                $futurePred = $this->forecastARIMA($full, $params, $steps);
                 break;
             default:
                 throw new \InvalidArgumentException("Model tidak dikenali: {$model}");
+        }
+
+        // BARU: buang hari-hari gap, sisakan hanya mulai dari tanggal_mulai
+        if ($gapDays > 0) {
+            $futurePred = array_slice($futurePred, $gapDays);
         }
 
         $rmse = $this->rmse($test, $testPred);
@@ -529,6 +612,7 @@ class ForecastingService
             'bounds' => $bounds,
         ];
     }
+
     // ================== CHART UNTUK PDF (GD, karena dompdf tidak reliable render SVG) ==================
 
     /**
